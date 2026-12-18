@@ -1,0 +1,85 @@
+# NanoMig on the Papilio Retrocade
+
+Port of NanoMig (Minimig Amiga core, upstream v0.22 / `645a907`, Dec 11 2026) to the Papilio Retrocade
+(Tang Primer 20K core board GW2A-18C, external 16-bit SDRAM, ESP32-S3 FPGA Companion).
+It is the stock Nano 20K A500 configuration (fx68k 68000, ECS, HDMI) with the 16-bit SDRAM settings of the Primer 25K.
+**Status: builds, fits, meets timing. Not tested on the board yet** (see "Not verified").
+
+## Build results (Gowin Education V1.9.11.03)
+
+| | Stock Nano 20K (`gw_sh scripts/build.tcl nano20k`) | Retrocade (`gw_sh build_retrocade.tcl`) |
+|---|---|---|
+| Logic | 16373/20736 (79%) | 15809/20736 (77%) |
+| Registers | 7574/15915 (48%) | 7452/16173 (47%) |
+| CLS | 9208/10368 (89%) | 9200/10368 (89%) |
+| BSRAM | 25/46 | 25/46 |
+| DSP | 7.25/24 | 7.25/24 |
+| clk85 (needs 85.6 MHz) | 103 MHz | 134 MHz |
+| clk28 (needs 28.5 MHz) | 38.6 MHz | 38.0 MHz |
+| clk_hdmi_pixel (needs 28.6 MHz) | 92 MHz | 84 MHz |
+| Negative slack (setup/hold) | none | none |
+| Build time | about 4 minutes | about 4 minutes |
+
+The chip is not full (77% logic) but CLS is at 89%, so there is little room for added features.
+Both builds log a few "Can't calculate clocks' relationship" warnings between unrelated clock domains.
+The Retrocade bitstream is `src/impl/pnr/nanomig_papilio_retrocade.fs`.
+
+## What differs from the Nano 20K version
+
+| Area | Change |
+|---|---|
+| Target | `scripts/build.tcl retrocade` (wrapper `src/build_retrocade.tcl`): device GW2A-18C, SSPI and MSPI pins as GPIO (as in the Retrocade C64 port) |
+| Pins | `src/tang/retrocade/nanomig.cst`, from the C64 port. SDRAM chip select on **L14**, no CKE pin. The Retrocade v1.5 schematic and hardware README say T9/B14; that is wrong, the working ports use L14 |
+| Clocks | `src/tang/retrocade/amigaclks.v`: same PLL setup as the Nano 20K, device string GW2A-18C |
+| SDRAM | upstream `misc/sdram.sv` with the Primer 25K parameters: 16 bit, 13 row bits, 9 column bits, `SDRAM_SYNC_DELAY 2`, no `SDRAM_CKE`. The W9825G chip is 32 MB; the core uses the first 8 MB |
+| Top | upstream `top.sv` with three new options: `NO_BUTTONS`, `NO_LEDS`, `NO_FLASH_HOLD_WP` (the Retrocade has no buttons or LEDs and the flash hold/wp pins are not wired). The ESP32-S3 Companion uses the existing `companion_*` ports |
+| Kickstart | read from flash at **0x300000** (3.1, default) and **0x380000** (1.3). Upstream uses 0x400000/0x700000/0x780000, past the end of a 4 MB flash |
+| Menu | Kickstart 3.2 entry removed (no room), via `DISABLE_KICK32` and `<!--NOT NO_KICK32 -->` in `amiga.xml` |
+| Not present | DB9 joysticks, MIDI, drive-sound buzzer, LCD. Joysticks and mouse would have to come through the ESP32 Companion (USB); untested |
+
+Memory: fast RAM options stop at 4 MB (as the Primer 25K build); `ENABLE_FASTMEM_8MB` is not set.
+
+## Installing the Kickstart ROMs
+
+Kickstart is copyrighted (Cloanto/Commodore) and is not included. Use dumps of your own Amiga, or *decrypted* ROMs
+from a licensed Amiga Forever (encrypted `AMIROMTYPE1` files cannot be used and are refused by the script).
+
+    python scripts/install_kickstart.py --check-only --ks31 kick31.rom --ks13 kick13.rom
+    python scripts/install_kickstart.py <board-ip> --ks31 kick31.rom --ks13 kick13.rom
+
+| Flash address | Content |
+|---|---|
+| 0x300000 | Kickstart 3.1, 512 kbyte |
+| 0x380000 | Kickstart 1.3, 512 kbyte (a 256 kbyte ROM is written twice, 0x380000 and 0x3C0000, as NanoMig expects) |
+
+**Never write below 0x300000.** FPGA-Companion and the Papilio Loader erase 0x000000 to 0x2FFFFF when they write a core.
+Kickstart 3.2 does not fit: the flash may be only 4 MB. The script checks size, encryption and the Kickstart
+checksum before it writes, refuses anything outside 0x300000-0x3FFFFF, then reads the flash back and compares.
+It uses the Papilio ESP bootloader's `/fpga-flash-write` and `/fpga-flash-read` endpoints (port 3232);
+this has not been confirmed on the board with these ROM sizes. The `--check-only` mode was tested with generated
+(non-copyrighted) images only.
+
+## Companion menu
+
+The FPGA-Companion fork (Papilio-Retrocade, v2.2.8) parses only `menu`, `fileselector`, `list` and `button`.
+NanoMig's `amiga.xml` also uses three elements it does not know:
+
+| Element | Where | In the Retrocade build? |
+|---|---|---|
+| `cfgselector` (Config: pick an `.ini`) | top level of the menu | **yes** |
+| `image` (Kickstart file loader) | only with `ENABLE_ROM_LOADER` | no |
+| `range` (LCD V-Pos) | only on LCD builds | no |
+
+So the one that matters on the Retrocade is `cfgselector`: the Companion logs "Unexpected menu element" and the
+entry will not appear (the rest of the menu is unaffected). Adding these to the fork is left as a follow-up.
+HDF (hard disk image) support is untested: the IDE option and `dh0.hdf`/`dh1.hdf` entries are in the menu.
+
+## Not verified
+
+- Anything on hardware (see the board test list in the pull request).
+- SDRAM at 85 MHz on the Retrocade's external module. The SDRAM clock phase
+  (270 degrees, from the Nano 20K PLL setup) is untuned for this board.
+- Reading Kickstart from flash at 85 MHz while the ESP32 shares the chip.
+- PAL 50 Hz over HDMI: the core outputs the Amiga's native timing (28.4 MHz pixel clock). Some monitors and
+  capture devices may not lock on 50 Hz.
+- HDF hard disk images, the `cfgselector` menu entry, disk (ADF) loading.
