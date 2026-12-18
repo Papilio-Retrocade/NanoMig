@@ -25,8 +25,10 @@ module flash
  // interface to the chip
  output			mspi_cs,
  inout			mspi_di, // data in into flash chip
+`ifndef NO_FLASH_HOLD_WP
  inout			mspi_hold,
  inout			mspi_wp,
+`endif
  inout			mspi_do, // data out from flash chip
  
 `ifdef VERILATOR		
@@ -46,8 +48,10 @@ wire [1:0]	   dspi_out;
 
 reg mspi_cs_i = 1'b1;
 // drive hold and wp to their static default
+`ifndef NO_FLASH_HOLD_WP
 assign mspi_hold = !resetn?1'bz:1'b1;
 assign mspi_wp   = !resetn?1'bz:1'b1;
+`endif
 assign mspi_cs   = !resetn?1'bz:mspi_cs_i;
 
 wire [1:0] output_en = { 
