@@ -3,7 +3,7 @@
 Port of NanoMig (Minimig Amiga core, upstream v0.22 / `645a907`, Dec 11 2026) to the Papilio Retrocade
 (Tang Primer 20K core board GW2A-18C, external 16-bit SDRAM, ESP32-S3 FPGA Companion).
 It is the stock Nano 20K A500 configuration (fx68k 68000, ECS, HDMI) with the 16-bit SDRAM settings of the Primer 25K.
-**Status: builds, fits, meets timing. Not tested on the board yet** (see "Not verified").
+**Status: builds, fits, meets timing, and boots on the board** (Dec 19 2026): Kickstart 3.1 (40.063) from flash 0x300000 and Kickstart 1.3 (34.5) from 0x380000, picture on HDMI, OSD working. Only a short boot test so far (see "Not verified").
 
 ## Build results (Gowin Education V1.9.11.03)
 
@@ -53,7 +53,7 @@ from a licensed Amiga Forever (encrypted `AMIROMTYPE1` files cannot be used and 
 | 0x380000 | Kickstart 1.3, 512 kbyte (a 256 kbyte ROM is written twice, 0x380000 and 0x3C0000, as NanoMig expects) |
 
 **Never write below 0x300000.** FPGA-Companion and the Papilio Loader erase 0x000000 to 0x2FFFFF when they write a core.
-Kickstart 3.2 does not fit: the flash may be only 4 MB. The script checks size, encryption and the Kickstart
+Kickstart 3.2 is not installed: the layout assumes a 4 MB flash (the board under test reports 8 MB). The script checks size, encryption and the Kickstart
 checksum before it writes, refuses anything outside 0x300000-0x3FFFFF, then reads the flash back and compares.
 It uses the Papilio ESP bootloader's `/fpga-flash-write` and `/fpga-flash-read` endpoints (port 3232);
 this has not been confirmed on the board with these ROM sizes. The `--check-only` mode was tested with generated
@@ -74,9 +74,15 @@ So the one that matters on the Retrocade is `cfgselector`: the Companion logs "U
 entry will not appear (the rest of the menu is unaffected). Adding these to the fork is left as a follow-up.
 HDF (hard disk image) support is untested: the IDE option and `dh0.hdf`/`dh1.hdf` entries are in the menu.
 
+## Tested on the board
+
+- Core loaded into FPGA SRAM; `install_kickstart.py` wrote Kickstart 3.1 (A600 40.063, 512 KB) and 1.3 (A500 34.5, 256 KB, stored twice) and read both back identical.
+- Kickstart 3.1 boots to the insert-disk screen on HDMI with the NanoMig OSD; switching the menu to Kickstart 1.3 resets and boots 1.3 from 0x380000.
+- The flash on this board reports 8 MB (8192 KB), so there would be room for 3.2 at an address above 0x400000; not done.
+
 ## Not verified
 
-- Anything on hardware (see the board test list in the pull request).
+- Floppy (ADF) loading and running software, keyboard and mouse, sound, long-run stability (only a short boot test was done).
 - SDRAM at 85 MHz on the Retrocade's external module. The SDRAM clock phase
   (270 degrees, from the Nano 20K PLL setup) is untuned for this board.
 - Reading Kickstart from flash at 85 MHz while the ESP32 shares the chip.
