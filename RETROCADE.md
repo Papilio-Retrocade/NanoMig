@@ -78,11 +78,12 @@ HDF (hard disk image) support is untested: the IDE option and `dh0.hdf`/`dh1.hdf
 
 - Core loaded into FPGA SRAM; `install_kickstart.py` wrote Kickstart 3.1 (A600 40.063, 512 KB) and 1.3 (A500 34.5, 256 KB, stored twice) and read both back identical.
 - Kickstart 3.1 boots to the insert-disk screen on HDMI with the NanoMig OSD; switching the menu to Kickstart 1.3 resets and boots 1.3 from 0x380000.
+- ADF: `Pinball I.Q..adf` (an educational 1987 MicroEd disk) sent with the Companion's `/rom-load`, hot-inserted into DF0, read from the SD card, booted under Kickstart 1.3 to its title screen; a space bar sent through the network keyboard advanced it, so ADF reading and keyboard input work.
 - The flash on this board reports 8 MB (8192 KB), so there would be room for 3.2 at an address above 0x400000; not done.
 
 ## Not verified
 
-- Floppy (ADF) loading and running software, keyboard and mouse, sound, long-run stability (only a short boot test was done).
+- Only one ADF was tried: other disks (copy protection, multi-disk games), mouse and joystick, sound, long-run stability.
 - SDRAM at 85 MHz on the Retrocade's external module. The SDRAM clock phase
   (270 degrees, from the Nano 20K PLL setup) is untuned for this board.
 - Reading Kickstart from flash at 85 MHz while the ESP32 shares the chip.
