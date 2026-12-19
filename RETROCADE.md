@@ -61,7 +61,7 @@ this has not been confirmed on the board with these ROM sizes. The `--check-only
 
 ## Companion menu
 
-The FPGA-Companion fork (Papilio-Retrocade, v2.2.8) parses only `menu`, `fileselector`, `list` and `button`.
+The FPGA-Companion fork (Papilio-Retrocade, v2.2.9) parses only `menu`, `fileselector`, `list` and `button`.
 NanoMig's `amiga.xml` also uses three elements it does not know:
 
 | Element | Where | In the Retrocade build? |
@@ -72,7 +72,7 @@ NanoMig's `amiga.xml` also uses three elements it does not know:
 
 So the one that matters on the Retrocade is `cfgselector`: the Companion logs "Unexpected menu element" and the
 entry will not appear (the rest of the menu is unaffected). Adding these to the fork is left as a follow-up.
-HDF (hard disk image) support is untested: the IDE option and `dh0.hdf`/`dh1.hdf` entries are in the menu.
+HDF (hard disk image): the IDE option and `dh0.hdf`/`dh1.hdf` entries are in the menu (Storage submenu). Note that `/rom-load` always inserts into DF0 and is capped at 1 MB; pick an HDF with the Harddisk DH0 file selector (copy big images to the SD card yourself).
 
 ## Tested on the board
 
@@ -80,17 +80,21 @@ HDF (hard disk image) support is untested: the IDE option and `dh0.hdf`/`dh1.hdf
 - Kickstart 3.1 boots to the insert-disk screen on HDMI with the NanoMig OSD; switching the menu to Kickstart 1.3 resets and boots 1.3 from 0x380000.
 - ADF: `Pinball I.Q..adf` (an educational 1987 MicroEd disk) sent with the Companion's `/rom-load`, hot-inserted into DF0, read from the SD card, booted under Kickstart 1.3 to its title screen; a space bar sent through the network keyboard advanced it, so ADF reading and keyboard input work.
 - A second disk, `9 Lives` (a cracked copy with a trainer menu), booted under Kickstart 3.1: cracktro with colour-gradient text, then the trainer menu after two keyboard space presses. The next step needs a left mouse click, which could not be sent. A 900 KB `/rom-load` takes about one minute over WiFi (a 60 s curl timeout failed once; use a longer one).
-- USB host (BOOT button toggle on the ESP32) with a keyboard, mouse and gamepad attached: Jack reported space bar and left mouse button working in `9 Lives`, and its title music playing (Paula audio works). Playing the game with the gamepad did not work yet (probably the joystick port mapping, `Swap Joyst`; not diagnosed). Bluetooth LE keyboards and mice are unreliable in the Companion (see tasks.md).
+- USB host (BOOT button toggle on the ESP32) with a keyboard, mouse and gamepad attached: Jack reported space bar and left mouse button working in `9 Lives`, and its title music playing (Paula audio works). Playing with the gamepad: see the Hybris entry (`Swap Joyst`). Bluetooth LE keyboards and mice are unreliable in the Companion (see tasks.md).
 - NanoMig is also written to the FPGA's SPI flash (Papilio Loader, `fpga_target=flash`) and boots from it; the Kickstart ROMs at 0x300000+ are not touched by that.
 - Hybris (`Hybris.adf`) boots to its title screen. Controls: keyboard and mouse on the USB port, Xbox Wireless Controller paired over Bluetooth LE (it paired without a code). **`Swap Joyst` must be On** (the upstream default): with it Off the gamepad lands in port 1, the mouse port, and the Amiga reads it as a mouse. With it On, Hybris and Pac-Mania play with the gamepad. A game's trainer/title menu may need the mouse or keyboard to start (Hybris cannot be started with the gamepad alone). The slow disk access seen earlier was the Companion logging every SD sector, read and write over the WiFi log, not the core; those log lines are silenced in the Companion fork (branch `retrocade-amiga-fixes`). USB host takes only two devices reliably (the ESP32-S3 runs out of host channels with keyboard + mouse + gamepad). The freeze seen with `9 Lives` (solid dark red picture) is not diagnosed; it may be that cracked disk on Kickstart 3.1.
+- Power cycle: the board boots NanoMig from the SPI flash on its own (tested).
+- Pac-Mania (`Pac-Mania.adf`) is playable with the gamepad (`Swap Joyst` On). `9 Lives` and Hybris also work: with `Swap Joyst` Off the pad is in port 1 and moves the pointer, which starts games whose menus need a mouse.
+- HDF: `dh0.hdf` (Mean Machine, 256 KB) selected in Harddisk DH0 mounts as drive 4 (IDE Enabled), but nothing boots from it: it and the other HDFs on hand (`WHDLoad.hdf`, 318 game volumes) are bare `DOS` volumes without a partition table (RDB), which the Kickstart 3.1 IDE driver does not mount. A bootable RDB image (Workbench install) is needed for a real test.
 - The flash on this board reports 8 MB (8192 KB), so there would be room for 3.2 at an address above 0x400000; not done.
 
 ## Not verified
 
-- Only two ADFs were tried (both reached their first screens): playing a game, multi-disk games, mouse and joystick, playing with the gamepad, long-run stability.
+- Only a handful of single-disk ADFs were tried (Pinball I.Q., 9 Lives, Hybris, Pac-Mania): multi-disk games, long-run stability (a 15+ minute session).
+- Kickstart 1.3 in flash was verified after the write, not re-read after the core went into flash (it boots).
 - SDRAM at 85 MHz on the Retrocade's external module. The SDRAM clock phase
   (270 degrees, from the Nano 20K PLL setup) is untuned for this board.
 - Reading Kickstart from flash at 85 MHz while the ESP32 shares the chip.
 - PAL 50 Hz over HDMI: the core outputs the Amiga's native timing (28.4 MHz pixel clock). Some monitors and
   capture devices may not lock on 50 Hz.
-- HDF hard disk images, the `cfgselector` menu entry, disk (ADF) loading.
+- Booting from an HDF hard disk (needs an RDB image), the `cfgselector` menu entry.
