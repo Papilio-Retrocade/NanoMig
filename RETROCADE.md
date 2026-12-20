@@ -88,6 +88,14 @@ HDF (hard disk image): the IDE option and `dh0.hdf`/`dh1.hdf` entries are in the
 - HDF: `dh0.hdf` (Mean Machine, 256 KB) selected in Harddisk DH0 mounts as drive 4 (IDE Enabled), but nothing boots from it: it and the other HDFs on hand (`WHDLoad.hdf`, 318 game volumes) are bare `DOS` volumes without a partition table (RDB), which the Kickstart 3.1 IDE driver does not mount. A bootable RDB image (Workbench install) is needed for a real test.
 - The flash on this board reports 8 MB (8192 KB), so there would be room for 3.2 at an address above 0x400000; not done.
 
+## Known limitation: saved Kickstart 3.2
+
+The Retrocade menu has no Kickstart 3.2 entry (no 3.2 ROM is installed). If a saved `amiga.ini` on the SD card holds `var K=2` (for example copied from another NanoMig board), the core selects the 3.2 flash slot (0x780000), where nothing is installed, and the machine does not boot. Delete the `K` line from `amiga.ini` or pick Kickstart 1.3/3.1 in the OSD to recover. A guard in `top.sv` that maps K=2 to 3.1 was tried, but any change to the netlist moved the placement and the SDRAM interface then failed on the board (see the SDRAM note below); it is left out until the SDRAM timing is made robust.
+
+## SDRAM timing note
+
+The SDRAM clock phase (`PSDA_SEL` 1100 = 270 degrees, from the Nano 20K) is untuned for this board and the interface is placement-sensitive: the first Retrocade bitstream and the one built from the same netlist run Pac-Mania, while a bitstream with one extra `top.sv` branch (different placement) crashed it at 270, 247 and 292 degrees. Treat bitstreams as verified only after a game has run on the board.
+
 ## Not verified
 
 - Only a handful of single-disk ADFs were tried (Pinball I.Q., 9 Lives, Hybris, Pac-Mania): multi-disk games, long-run stability (a 15+ minute session).
