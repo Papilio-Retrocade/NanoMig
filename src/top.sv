@@ -1189,7 +1189,12 @@ always @(posedge clk_28m, posedge rst_28m, posedge reset) begin
           case(osd_kickstart)
                   2'b00: flash_addr <= `FLASH_ADDR_KS13;    // Kickstart 1.3 (at 7,0 MB)
                   2'b01: flash_addr <= `DEFAULT_FLASH_ADDR; // Kickstart 3.1 (at 4,0 MB)
+`ifdef DISABLE_KICK32
+                  // no 3.2 ROM installed: a saved K=2 setting in amiga.ini falls back to 3.1
+                  2'b10: flash_addr <= `DEFAULT_FLASH_ADDR;
+`else
                   2'b10: flash_addr <= `FLASH_ADDR_KS32;    // Kickstart 3.2 (at 7,5 MB)
+`endif
              default: flash_addr <= `DEFAULT_FLASH_ADDR;			 
           endcase // case (osd_kickstart)
 `else
