@@ -6,7 +6,7 @@
 
 if {$argc == 0} {
     puts "Usage: $argv0 <device> <optons...>"
-    puts "       device: nano20k, tp25k, gw5a_25, gw3a_20, mega138kpro, console60k, console138k"
+    puts "       device: nano20k, tp25k, gw5a_25, gw3a_20, mega138kpro, console60k, console138k, retrocade"
     puts "       options:"
     puts "               nano20k: aga, lcd   - build aga+020 and/or rgblcd variant"
     puts "               tp25k:   aga        - build aga variant"
@@ -361,6 +361,51 @@ if {$dev eq "nano20k"} {
 	lappend cst tang/nano20k/nanomig_hdmi.cst
 	lappend sdc tang/nano20k/nanomig_hdmi.sdc
     }
+
+} elseif {$dev eq "retrocade"} {
+    # Papilio Retrocade: Tang Primer 20K core board (GW2A-18C, no on-chip
+    # SDRAM) with an external 16 bit MiSTer-style SDRAM module and an ESP32-S3
+    # running the FPGA Companion. Same Amiga config as the stock Nano 20K
+    # build (fx68k, ECS, HDMI), but with the 16 bit SDRAM controller
+    # settings of the Primer 25K.
+    puts "Building for Papilio Retrocade"
+    set_device_info "GW2A-LV18PG256C8/I7" "" "GW2A-18C" "gw2a18c-000"
+
+    lappend cst tang/retrocade/nanomig.cst
+    lappend sdc tang/nano20k/nanomig_common.sdc
+    lappend sdc tang/nano20k/nanomig_hdmi.sdc
+
+    set board "papilio_retrocade"
+    set dev_path "tang/retrocade"
+
+    # no buttons, no leds, no flash hold/wp pins, no DB9, no MIDI, no buzzer
+    lappend defines "NO_BUTTONS"
+    lappend defines "NO_LEDS"
+    lappend defines "LEDS 1"
+    lappend defines "NO_FLASH_HOLD_WP"
+
+    # sdram config for the 16 bit 32 MB chip (W9825G6KH). There is no CKE
+    # pin, the chip select is on L14 (see nanomig.cst)
+    lappend defines "SDRAM_DATA_WIDTH 16"
+    lappend defines "SDRAM_RAS_WIDTH 13"
+    lappend defines "SDRAM_CAS_WIDTH 9"
+    lappend defines "SDRAM_SYNC_DELAY 2"
+
+    # The ESP32-S3 companion is wired to the pins named companion_xxx
+    lappend defines "EXTERNAL_COMPANION"
+
+    # Kickstart lives in the 4 MB flash. The Companion and the Papilio Loader
+    # erase 0x000000 to 0x2FFFFF, so ROMs go above that: Kickstart 3.1 at
+    # 0x300000 and 1.3 at 0x380000 (byte addresses, 512 KB each). The flash
+    # module takes 16 bit word addresses, so these are halved. There is no
+    # room for 3.2, so it is dropped from the menu.
+    lappend defines "DEFAULT_FLASH_ADDR 23'h180000"
+    lappend defines "FLASH_ADDR_KS13 23'h1C0000"
+    lappend defines "DISABLE_KICK32"
+
+    # only IDE0 is currently being used
+    lappend defines "ENABLE_IDE"
+    lappend defines "ENABLE_HDMI"
 
 } elseif {$dev eq "tp25k"} {
     set board "tang_primer25k"
@@ -746,6 +791,10 @@ foreach define $defines {
     if { $prefix == "ENABLE" } {
 	lappend xml_enable $rest
     }
+    # DISABLE_xxx removes an entry marked <!--NOT NO_xxx --> in the xml
+    if { $prefix == "DISABLE" } {
+	lappend xml_enable "NO_$rest"
+    }
 }
 
 # Turbo data needs chipset writes to update cached Chip RAM.
@@ -777,7 +826,18 @@ if {[llength $defines] > 0} {
     puts ""
 }
 
-if {$dev eq "nano20k"} {
+if {$dev eq "retrocade"} {
+    add_file_v tang/retrocade/amigaclks.v
+    add_file_v top.sv
+    add_file_v tang/nano20k/gowin_clkdiv/gowin_clkdiv.v
+    add_file_v tang/nano20k/gowin_dpb/sector_dpram.v
+    add_file_v tang/nano20k/gowin_dpb/ide_dpram.v
+
+    set_option_int -use_mspi_as_gpio 1
+    set_option_int -use_sspi_as_gpio 1
+    set_option_int -use_jtag_as_gpio 0
+    set_option_int -loading_rate 25.000
+} elseif {$dev eq "nano20k"} {
 
     # files common to all nano20k variants
     add_file_v tang/nano20k/amigaclks.v

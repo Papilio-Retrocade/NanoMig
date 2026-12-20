@@ -101,9 +101,15 @@ foreach ena $xml_enable {
 regsub -all -line {<!--IS.*?-->} $data_xml "<!--REMOVE-->" data_xml
 regsub -all -line "<!--NOT.*?-->" $data_xml "<!--KEEP-->" data_xml
    
-# ... and actually remove or keep those parts
-regsub -all {<!--REMOVE-->.*?<!--END-->} $data_xml "" data_xml
-regsub -all {<!--KEEP-->(.*?)<!--END-->} $data_xml {\1} data_xml
+# ... and actually remove or keep those parts. Blocks may be nested, so
+# resolve the innermost ones (no further KEEP/REMOVE marker inside) first
+# and repeat until nothing changes.
+set prev_xml ""
+while {$prev_xml ne $data_xml} {
+    set prev_xml $data_xml
+    regsub -all {<!--REMOVE-->(?:(?!<!--(?:KEEP|REMOVE)-->).)*?<!--END-->} $data_xml "" data_xml
+    regsub -all {<!--KEEP-->((?:(?!<!--(?:KEEP|REMOVE)-->).)*?)<!--END-->} $data_xml {\1} data_xml
+}
 
 # remove all <!-- --> style xml comments
 regsub -all {<!--.*?-->} $data_xml "" data_xml

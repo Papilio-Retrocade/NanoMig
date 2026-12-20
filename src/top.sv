@@ -22,6 +22,7 @@
 module top(
   input								 clk,
 
+`ifndef NO_BUTTONS
 `ifdef RESET_N
   input								 reset_n,		// button S2
 `else
@@ -34,12 +35,15 @@ module top(
 `else
   input								 user,
 `endif
+`endif // !NO_BUTTONS
 
+`ifndef NO_LEDS
 `ifdef LEDS_N
   output [`LEDS-1:0]				 leds_n,
 `else
   output [`LEDS-1:0]				 leds,
 `endif
+`endif // !NO_LEDS
 		   
   output							 ws2812,
 
@@ -47,8 +51,10 @@ module top(
   output							 mspi_cs,
   output							 mspi_clk,
   inout								 mspi_di,
+`ifndef NO_FLASH_HOLD_WP
   inout								 mspi_hold,
   inout								 mspi_wp,
+`endif
   inout								 mspi_do,
 
   // "Magic" port names that the gowin compiler connects to the on-chip SDRAM
@@ -185,18 +191,26 @@ wire [5:0] db9_joy1 = 6'b000000;
 // there are always 6 'virtual' leds which are mapped to the physical ones
 // of possible
 wire [5:0]	led;
+`ifndef NO_LEDS
 `ifdef LEDS_N
 assign leds_n = ~led[`LEDS-1:0];
 `else
 assign leds = led[`LEDS-1:0];
 `endif
+`endif
 
+`ifdef NO_BUTTONS
+// boards without buttons (e.g. the Papilio Retrocade) never see them pressed
+ wire user = 1'b0;
+ wire reset = 1'b0;
+`else
 `ifdef USER_N
  wire user = !user_n;
 `endif
    
 `ifdef RESET_N
  wire reset = !reset_n;
+`endif
 `endif
    
 // ============================== clock generation ===========================
@@ -1119,6 +1133,13 @@ end
 `ifndef DEFAULT_FLASH_ADDR
  `define DEFAULT_FLASH_ADDR 23'h200000
 `endif
+// word addresses of the other Kickstart images in flash
+`ifndef FLASH_ADDR_KS13
+ `define FLASH_ADDR_KS13 23'h380000
+`endif
+`ifndef FLASH_ADDR_KS32
+ `define FLASH_ADDR_KS32 23'h3C0000
+`endif
    
 reg  [22:0] flash_addr = `DEFAULT_FLASH_ADDR;
 reg  [17:0] flash_ram_addr = 18'h0;
@@ -1166,9 +1187,9 @@ always @(posedge clk_28m, posedge rst_28m, posedge reset) begin
         if (clk7n_en && flash_ready_d2) begin
 `ifdef ENABLE_KICKSWITCH
           case(osd_kickstart)
-                  2'b00: flash_addr <= 23'h380000;          // Kickstart 1.3 (at 7,0 MB)
+                  2'b00: flash_addr <= `FLASH_ADDR_KS13;    // Kickstart 1.3 (at 7,0 MB)
                   2'b01: flash_addr <= `DEFAULT_FLASH_ADDR; // Kickstart 3.1 (at 4,0 MB)
-                  2'b10: flash_addr <= 23'h3C0000;          // Kickstart 3.2 (at 7,5 MB)
+                  2'b10: flash_addr <= `FLASH_ADDR_KS32;    // Kickstart 3.2 (at 7,5 MB)
              default: flash_addr <= `DEFAULT_FLASH_ADDR;			 
           endcase // case (osd_kickstart)
 `else
@@ -1385,8 +1406,10 @@ flash (
 
     .mspi_cs   ( mspi_cs     ),
     .mspi_di   ( mspi_di     ),
+`ifndef NO_FLASH_HOLD_WP
     .mspi_hold ( mspi_hold   ),
     .mspi_wp   ( mspi_wp     ),
+`endif
     .mspi_do   ( mspi_do     )
 );
 
