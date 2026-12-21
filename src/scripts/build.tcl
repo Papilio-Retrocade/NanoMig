@@ -394,13 +394,10 @@ if {$dev eq "nano20k"} {
     # The ESP32-S3 companion is wired to the pins named companion_xxx
     lappend defines "EXTERNAL_COMPANION"
 
-    # Kickstart lives in the 4 MB flash. The Companion and the Papilio Loader
-    # erase 0x000000 to 0x2FFFFF, so ROMs go above that: Kickstart 3.1 at
-    # 0x300000 and 1.3 at 0x380000 (byte addresses, 512 KB each). The flash
-    # module takes 16 bit word addresses, so these are halved. There is no
-    # room for 3.2, so it is dropped from the menu.
-    lappend defines "DEFAULT_FLASH_ADDR 23'h180000"
-    lappend defines "FLASH_ADDR_KS13 23'h1C0000"
+    # Kickstart lives in the 8 MB flash at the upstream NanoMig addresses (the
+    # top.sv defaults, so no override here): 3.1 at 0x400000, 1.3 at 0x700000
+    # and 0x740000. See papilio-works retrocade-hardware/flash-memory-map.md.
+    # Kickstart 3.2 (0x780000) stays out of the menu until someone installs it.
     lappend defines "DISABLE_KICK32"
 
     # only IDE0 is currently being used
