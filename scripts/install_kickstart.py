@@ -2,21 +2,22 @@
 """Install your own Amiga Kickstart ROMs into the Papilio Retrocade's SPI flash for NanoMig.
 
 NanoMig copies the Kickstart from the FPGA's SPI flash into SDRAM at power-up
-(512 kbyte). On the Retrocade the two slots are:
+(512 kbyte). The slots are the upstream NanoMig addresses for the Tang Nano 20K
+(the Retrocade flash is 8 MB):
 
-    0x300000  Kickstart 3.1   512 kbyte  (menu: Kickstart 3.1, the default)
-    0x380000  Kickstart 1.3   512 kbyte  (menu: Kickstart 1.3; a 256 kbyte
-                                           1.3 ROM is written twice, 0x380000
-                                           and 0x3C0000, as NanoMig expects)
+    0x400000  Kickstart 3.1   512 kbyte  (menu: Kickstart 3.1, the default)
+    0x700000  Kickstart 1.3   512 kbyte  (menu: Kickstart 1.3; a 256 kbyte
+                                           1.3 ROM is stored twice, which is
+                                           0x700000 and 0x740000 as NanoMig expects)
+    0x780000  Kickstart 3.2   512 kbyte  (only selectable in builds without DISABLE_KICK32)
 
 The Kickstart ROMs are Cloanto/Commodore copyright and are not part of this
 repository: use dumps of your own Amiga, or the decrypted ROMs from a licensed
-Amiga Forever. There is no slot for Kickstart 3.2: the flash is 4 MB and
-0x000000-0x2FFFFF belongs to the FPGA core (FPGA-Companion and the Papilio
-Loader erase it when they write a core).
+Amiga Forever. The Board Recovery page (papilioworks.com/board-recovery) can
+install them too: choose your BIOS folder and it finds the right files.
 
     python scripts/install_kickstart.py --check-only --ks31 kick31.rom --ks13 kick13.rom
-    python scripts/install_kickstart.py <board-ip> --ks31 kick31.rom --ks13 kick13.rom
+    python scripts/install_kickstart.py <board-ip> --ks31 kick31.rom --ks13 kick13.rom --ks32 kick32.rom
 
 Needs the board to run the Papilio ESP bootloader with the data flash
 endpoints (port 3232). The write goes through POST /fpga-flash-write, which
@@ -27,7 +28,7 @@ bad dump is never written, and reads the flash back afterwards to compare.
     --check-only   only check the ROM files, don't touch the board
     --verify-only  only read the flash back and compare with the files
 
-Nothing below 0x300000 is ever written, and nothing past the 4 MB flash end.
+Nothing below 0x400000 is ever written, and nothing past the 8 MB flash end.
 """
 import argparse
 import hashlib
@@ -35,10 +36,11 @@ import http.client
 import struct
 import sys
 
-FLASH_MIN_ADDR = 0x300000      # never write below this: below is the bitstream area
-FLASH_END = 0x400000           # 4 MB flash
-SLOT_KS31 = 0x300000
-SLOT_KS13 = 0x380000
+FLASH_MIN_ADDR = 0x400000      # never write below this: below are the core, the Atari ST TOS and the C64 DOS ROMs
+FLASH_END = 0x800000           # 8 MB flash
+SLOT_KS31 = 0x400000
+SLOT_KS13 = 0x700000
+SLOT_KS32 = 0x780000
 SLOT_SIZE = 0x80000            # 512 kbyte, what NanoMig copies
 
 
@@ -60,8 +62,8 @@ def check_rom(path: str, label: str) -> bytes:
                          "It cannot be used; use a decrypted ROM or your own dump." % path)
     if len(data) not in (256 * 1024, 512 * 1024):
         raise SystemExit("%s: a Kickstart ROM is 256 or 512 kbyte, this file has %d bytes" % (path, len(data)))
-    if len(data) == 256 * 1024 and label == "3.1":
-        raise SystemExit("%s: Kickstart 3.1 is 512 kbyte, this file has 256 kbyte" % path)
+    if len(data) == 256 * 1024 and label in ("3.1", "3.2"):
+        raise SystemExit("%s: Kickstart %s is 512 kbyte, this file has 256 kbyte" % (path, label))
     if not kick_checksum_ok(data):
         raise SystemExit("%s: the Kickstart checksum is wrong, this is not a good dump" % path)
     # the ROM version is in the exec.library resident, but the file name and
@@ -90,21 +92,24 @@ def slot_image(data: bytes) -> bytes:
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("ip", nargs="?", help="board IP address (not needed with --check-only)")
-    ap.add_argument("--ks31", metavar="ROM", help="Kickstart 3.1 file (512 kbyte), goes to 0x300000")
-    ap.add_argument("--ks13", metavar="ROM", help="Kickstart 1.3 file (256 or 512 kbyte), goes to 0x380000")
+    ap.add_argument("--ks31", metavar="ROM", help="Kickstart 3.1 file (512 kbyte), goes to 0x400000")
+    ap.add_argument("--ks13", metavar="ROM", help="Kickstart 1.3 file (256 or 512 kbyte), goes to 0x700000 (a 256 kbyte ROM is stored twice)")
+    ap.add_argument("--ks32", metavar="ROM", help="Kickstart 3.2 file (512 kbyte), goes to 0x780000")
     ap.add_argument("--check-only", action="store_true")
     ap.add_argument("--verify-only", action="store_true")
     ap.add_argument("--port", type=int, default=3232)
     a = ap.parse_args()
 
-    if not (a.ks31 or a.ks13):
-        ap.error("give at least one of --ks31 / --ks13")
+    if not (a.ks31 or a.ks13 or a.ks32):
+        ap.error("give at least one of --ks31 / --ks13 / --ks32")
 
     jobs = []   # (addr, image, label)
     if a.ks31:
         jobs.append((SLOT_KS31, slot_image(check_rom(a.ks31, "3.1")), "Kickstart 3.1"))
     if a.ks13:
         jobs.append((SLOT_KS13, slot_image(check_rom(a.ks13, "1.3")), "Kickstart 1.3"))
+    if a.ks32:
+        jobs.append((SLOT_KS32, slot_image(check_rom(a.ks32, "3.2")), "Kickstart 3.2"))
     for addr, img, label in jobs:
         # belt and braces: the slots are fixed, but never trust arithmetic near an erase
         if addr < FLASH_MIN_ADDR or addr % 4096 or addr + len(img) > FLASH_END:
