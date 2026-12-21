@@ -3,7 +3,7 @@
 Port of NanoMig (Minimig Amiga core, upstream v0.22 / `645a907`, Dec 11 2026) to the Papilio Retrocade
 (Tang Primer 20K core board GW2A-18C, external 16-bit SDRAM, ESP32-S3 FPGA Companion).
 It is the stock Nano 20K A500 configuration (fx68k 68000, ECS, HDMI) with the 16-bit SDRAM settings of the Primer 25K.
-**Status: builds, fits, meets timing, and boots on the board** (Dec 19 2026): Kickstart 3.1 (40.063) from flash 0x300000 and Kickstart 1.3 (34.5) from 0x380000, picture on HDMI, OSD working. Only a short boot test so far (see "Not verified").
+**Status: builds, fits, meets timing, and boots on the board** (Dec 19 2026): Kickstart 3.1 (40.063) from flash 0x400000 and Kickstart 1.3 (34.5) from 0x700000 (the upstream addresses since Dec 21 2026; the first boot test used 0x300000/0x380000), picture on HDMI, OSD working. Only a short boot test so far (see "Not verified").
 
 ## Build results (Gowin Education V1.9.11.03)
 
@@ -33,7 +33,7 @@ The Retrocade bitstream is `src/impl/pnr/nanomig_papilio_retrocade.fs`.
 | Clocks | `src/tang/retrocade/amigaclks.v`: same PLL setup as the Nano 20K, device string GW2A-18C |
 | SDRAM | upstream `misc/sdram.sv` with the Primer 25K parameters: 16 bit, 13 row bits, 9 column bits, `SDRAM_SYNC_DELAY 2`, no `SDRAM_CKE`. The W9825G chip is 32 MB; the core uses the first 8 MB |
 | Top | upstream `top.sv` with three new options: `NO_BUTTONS`, `NO_LEDS`, `NO_FLASH_HOLD_WP` (the Retrocade has no buttons or LEDs and the flash hold/wp pins are not wired). The ESP32-S3 Companion uses the existing `companion_*` ports |
-| Kickstart | read from flash at **0x300000** (3.1, default) and **0x380000** (1.3). Upstream uses 0x400000/0x700000/0x780000, past the end of a 4 MB flash |
+| Kickstart | read from flash at the upstream addresses: **0x400000** (3.1, default), **0x700000** (1.3, a 256 KB ROM also at 0x740000), 0x780000 (3.2, not in the menu). The Retrocade flash is 8 MB |
 | Menu | Kickstart 3.2 entry removed (no room), via `DISABLE_KICK32` and `<!--NOT NO_KICK32 -->` in `amiga.xml` |
 | Not present | DB9 joysticks, MIDI, drive-sound buzzer, LCD. Joysticks and mouse would have to come through the ESP32 Companion (USB); untested |
 
@@ -45,16 +45,16 @@ Kickstart is copyrighted (Cloanto/Commodore) and is not included. Use dumps of y
 from a licensed Amiga Forever (encrypted `AMIROMTYPE1` files cannot be used and are refused by the script).
 
     python scripts/install_kickstart.py --check-only --ks31 kick31.rom --ks13 kick13.rom
-    python scripts/install_kickstart.py <board-ip> --ks31 kick31.rom --ks13 kick13.rom
+    python scripts/install_kickstart.py <board-ip> --ks31 kick31.rom --ks13 kick13.rom [--ks32 kick32.rom]
 
 | Flash address | Content |
 |---|---|
-| 0x300000 | Kickstart 3.1, 512 kbyte |
-| 0x380000 | Kickstart 1.3, 512 kbyte (a 256 kbyte ROM is written twice, 0x380000 and 0x3C0000, as NanoMig expects) |
+| 0x400000 | Kickstart 3.1, 512 kbyte |
+| 0x700000 | Kickstart 1.3, 512 kbyte (a 256 kbyte ROM is written twice, 0x700000 and 0x740000, as NanoMig expects) |
+| 0x780000 | Kickstart 3.2, 512 kbyte (only selectable in a build without `DISABLE_KICK32`) |
 
-**Never write below 0x300000.** FPGA-Companion and the Papilio Loader erase 0x000000 to 0x2FFFFF when they write a core.
-Kickstart 3.2 is not installed: the layout assumes a 4 MB flash (the board under test reports 8 MB). The script checks size, encryption and the Kickstart
-checksum before it writes, refuses anything outside 0x300000-0x3FFFFF, then reads the flash back and compares.
+These are the upstream NanoMig addresses; the other Retrocade cores use the rest of the 8 MB flash (see `retrocade-hardware/flash-memory-map.md` in papilio-works). **Never write below 0x400000 with this script.** The script checks size, encryption and the Kickstart
+checksum before it writes, refuses anything outside 0x400000-0x7FFFFF, then reads the flash back and compares.
 It uses the Papilio ESP bootloader's `/fpga-flash-write` and `/fpga-flash-read` endpoints (port 3232);
 this has not been confirmed on the board with these ROM sizes. The `--check-only` mode was tested with generated
 (non-copyrighted) images only.
@@ -77,11 +77,11 @@ HDF (hard disk image): the IDE option and `dh0.hdf`/`dh1.hdf` entries are in the
 ## Tested on the board
 
 - Core loaded into FPGA SRAM; `install_kickstart.py` wrote Kickstart 3.1 (A600 40.063, 512 KB) and 1.3 (A500 34.5, 256 KB, stored twice) and read both back identical.
-- Kickstart 3.1 boots to the insert-disk screen on HDMI with the NanoMig OSD; switching the menu to Kickstart 1.3 resets and boots 1.3 from 0x380000.
+- Kickstart 3.1 boots to the insert-disk screen on HDMI with the NanoMig OSD; switching the menu to Kickstart 1.3 resets and boots 1.3 from 0x700000.
 - ADF: `Pinball I.Q..adf` (an educational 1987 MicroEd disk) sent with the Companion's `/rom-load`, hot-inserted into DF0, read from the SD card, booted under Kickstart 1.3 to its title screen; a space bar sent through the network keyboard advanced it, so ADF reading and keyboard input work.
 - A second disk, `9 Lives` (a cracked copy with a trainer menu), booted under Kickstart 3.1: cracktro with colour-gradient text, then the trainer menu after two keyboard space presses. The next step needs a left mouse click, which could not be sent. A 900 KB `/rom-load` takes about one minute over WiFi (a 60 s curl timeout failed once; use a longer one).
 - USB host (BOOT button toggle on the ESP32) with a keyboard, mouse and gamepad attached: Jack reported space bar and left mouse button working in `9 Lives`, and its title music playing (Paula audio works). Playing with the gamepad: see the Hybris entry (`Swap Joyst`). Bluetooth LE keyboards and mice are unreliable in the Companion (see tasks.md).
-- NanoMig is also written to the FPGA's SPI flash (Papilio Loader, `fpga_target=flash`) and boots from it; the Kickstart ROMs at 0x300000+ are not touched by that.
+- NanoMig is also written to the FPGA's SPI flash (Papilio Loader, `fpga_target=flash`) and boots from it; the Kickstart ROMs at 0x400000+ are not touched by that.
 - Hybris (`Hybris.adf`) boots to its title screen. Controls: keyboard and mouse on the USB port, Xbox Wireless Controller paired over Bluetooth LE (it paired without a code). **`Swap Joyst` must be On** (the upstream default): with it Off the gamepad lands in port 1, the mouse port, and the Amiga reads it as a mouse. With it On, Hybris and Pac-Mania play with the gamepad. A game's trainer/title menu may need the mouse or keyboard to start (Hybris cannot be started with the gamepad alone). The slow disk access seen earlier was the Companion logging every SD sector, read and write over the WiFi log, not the core; those log lines are silenced in the Companion fork (branch `retrocade-amiga-fixes`). USB host takes only two devices reliably (the ESP32-S3 runs out of host channels with keyboard + mouse + gamepad). The freeze seen with `9 Lives` (solid dark red picture) is not diagnosed; it may be that cracked disk on Kickstart 3.1.
 - Power cycle: the board boots NanoMig from the SPI flash on its own (tested).
 - Pac-Mania (`Pac-Mania.adf`) is playable with the gamepad (`Swap Joyst` On). `9 Lives` and Hybris also work: with `Swap Joyst` Off the pad is in port 1 and moves the pointer, which starts games whose menus need a mouse.
